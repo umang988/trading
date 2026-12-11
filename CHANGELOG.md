@@ -34,6 +34,8 @@ release is only the tag and its notes: nothing is built or attached.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
 ### Added
 - The app tells you when a new version is out. **Update available** appears in the top bar: tap it to see what's new, then **Update now**. The server downloads the new version from GitHub, installs it and restarts, and the page reloads by itself when it's back. Your paper account, alerts and notification settings are kept. If you use Zerodha, log in again afterwards.
 - The bottom of every page shows the version you're running, with **Check for updates**. The server also checks by itself when it starts and every 6 hours.
@@ -54,5 +56,6 @@ release is only the tag and its notes: nothing is built or attached.
 - Alerts on price levels, daily moves and signal changes, delivered by Web Push and Telegram.
 - Installable as an app on desktop and phone, with light and dark themes.
 
-[Unreleased]: https://github.com/umang988/trading/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/umang988/trading/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/umang988/trading/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/umang988/trading/releases/tag/v1.0.0
