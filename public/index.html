@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Trading Insight</title>
+  <meta name="description" content="NSE &amp; BSE trading terminal with charts, pattern detection, buy/sell signals, paper trading and live orders through Zerodha.">
+  <meta name="theme-color" content="#191919">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Trading Insight">
+  <script>
+    // Apply the saved / OS theme before first paint to avoid a flash.
+    (function () {
+      var t = localStorage.getItem('ti-theme');
+      if (!t) t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/scanner" aria-label="Trading Insight home">
+      <img src="/icons/icon.svg" alt="" width="28" height="28">
+      <span>Trading Insight</span>
+    </a>
+
+    <div class="search" role="search">
+      <input id="search" type="search" placeholder="Search NSE / BSE stocks, indices, crypto… (e.g. RELIANCE, TCS.BO)"
+             autocomplete="off" spellcheck="false" aria-label="Search symbols"
+             role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list">
+      <ul id="search-results" class="search-results" role="listbox" hidden></ul>
+    </div>
+
+    <nav class="tabs" aria-label="Views">
+      <a href="#/scanner" data-view="scanner">
+        <svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Scanner</span></a>
+      <a href="#/chart" data-view="chart">
+        <svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 6-8 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Chart<span class="wide-only"> &amp; analysis</span></span></a>
+      <a href="#/trade" data-view="trade">
+        <svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 4 3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Trade</span></a>
+      <a href="#/alerts" data-view="alerts">
+        <span class="ico-wrap"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2zM10 21h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="count" hidden></span></span>
+        <span>Alerts</span></a>
+    </nav>
+
+    <div class="top-actions">
+      <button id="install-btn" class="btn btn-ghost" hidden>Install app</button>
+      <button id="theme-toggle" class="btn btn-icon" aria-label="Switch light/dark theme" title="Switch theme">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 0 18V3z"/><circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div id="ticker" class="ticker" aria-label="Indian market overview"></div>
+
+  <div id="banner" class="banner" role="status" hidden></div>
+
+  <main>
+    <!-- ======================= SCANNER ======================= -->
+    <section id="view-scanner" class="view" aria-labelledby="scanner-title">
+      <div class="page-head">
+        <div>
+          <h1 id="scanner-title">Market scanner</h1>
+          <p class="sub">Ranks every symbol in a watchlist by combining technical indicators, chart patterns, a machine-learning model and historical pattern matching.</p>
+        </div>
+        <div class="filters">
+          <div class="chips" id="watchlist-chips" role="tablist" aria-label="Watchlist"></div>
+          <div class="filter-row">
+            <label class="select">
+              <span>Timeframe</span>
+              <select id="scan-tf">
+                <option value="1d" selected>Daily</option>
+                <option value="1wk">Weekly</option>
+                <option value="1h">Hourly</option>
+              </select>
+            </label>
+            <button id="scan-btn" class="btn btn-primary">Scan now</button>
+            <button id="scan-alert-btn" class="btn" title="Get notified when the buy/sell signal of any stock in this watchlist changes">
+              <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2zM10 21h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Alert on signal changes</button>
+            <span id="scan-status" class="muted small" aria-live="polite"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="progress" id="scan-progress" hidden><div class="progress-bar"></div></div>
+
+      <div class="picks">
+        <div class="card pick-col">
+          <h2><span class="tone-up" aria-hidden="true">▲</span> Top buy candidates</h2>
+          <div id="top-buys" class="pick-list"><p class="empty">Run a scan to see candidates.</p></div>
+        </div>
+        <div class="card pick-col">
+          <h2><span class="tone-down" aria-hidden="true">▼</span> Top sell / avoid</h2>
+          <div id="top-sells" class="pick-list"><p class="empty">Run a scan to see candidates.</p></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>All results</h2>
+          <span class="muted small">Click a row for the full chart and analysis · click a column to sort</span>
+        </div>
+        <div class="table-wrap">
+          <table class="scan-table" id="scan-table">
+            <thead>
+              <tr>
+                <th data-sort="symbol">Symbol</th>
+                <th data-sort="price" class="num">Price</th>
+                <th data-sort="changePct" class="num" title="Change over the most recent bar">Change</th>
+                <th data-sort="score">Signal</th>
+                <th data-sort="score" class="score-col">Score</th>
+                <th data-sort="probUp" class="num" title="Model probability that price is higher after 5 bars">ML P(up)</th>
+                <th data-sort="edge" class="num" title="Out-of-sample accuracy minus naive baseline">Model edge</th>
+                <th data-sort="analogUp" class="num" title="Share of the 12 most similar past setups that rose">Analogs</th>
+                <th data-sort="trend">Trend</th>
+                <th>Top reason</th>
+              </tr>
+            </thead>
+            <tbody id="scan-body">
+              <tr><td colspan="10" class="empty">No results yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card honesty" id="honesty-card" hidden></div>
+    </section>
+
+    <!-- ======================= CHART ======================= -->
+    <section id="view-chart" class="view" aria-labelledby="sym-name" hidden>
+      <div class="chart-layout">
+        <div class="chart-col">
+          <div class="symbol-head">
+            <div class="symbol-id">
+              <h1 id="sym-name">—</h1>
+              <span id="sym-meta" class="muted small"></span>
+            </div>
+            <div class="price-block">
+              <span id="sym-price" class="price">—</span>
+              <span id="sym-change" class="change"></span>
+            </div>
+            <div class="segmented ex-switch" id="ex-switch" role="radiogroup" aria-label="Exchange" hidden>
+              <button data-ex="NSE" role="radio">NSE</button>
+              <button data-ex="BSE" role="radio">BSE</button>
+            </div>
+            <div class="head-actions">
+              <button id="star-btn" class="btn btn-ghost" aria-pressed="false">☆ Watchlist</button>
+              <button id="alert-btn" class="btn btn-ghost" title="Alert me at a price level or when the signal changes">
+                <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2zM10 21h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Alert</button>
+              <button id="buy-btn" class="btn btn-buy" hidden>Buy</button>
+              <button id="sell-btn" class="btn btn-sell" hidden>Sell</button>
+            </div>
+          </div>
+          <p id="holding-line" class="holding-line" hidden></p>
+
+          <div class="chart-toolbar">
+            <div class="segmented" id="tf-buttons" role="radiogroup" aria-label="Timeframe">
+              <button data-tf="15m" role="radio">15m</button>
+              <button data-tf="1h" role="radio">1H</button>
+              <button data-tf="1d" role="radio">1D</button>
+              <button data-tf="1wk" role="radio">1W</button>
+            </div>
+            <div class="toggles" id="overlay-toggles" aria-label="Chart overlays"></div>
+          </div>
+
+          <div class="chart-card card">
+            <div id="chart" class="chart-box">
+              <div id="chart-legend" class="chart-legend" aria-live="off"></div>
+            </div>
+            <div id="chart-loading" class="chart-loading" hidden><span class="spinner"></span> Loading &amp; analysing…</div>
+          </div>
+
+          <div class="card backtest-card">
+            <div class="card-head">
+              <h2>Backtest: would these signals have made money?</h2>
+              <span id="bt-period" class="muted small"></span>
+            </div>
+            <div class="bt-grid">
+              <div id="equity-chart" class="equity-box" role="img" aria-label="Equity curves of the strategies"></div>
+              <div class="table-wrap"><table class="bt-table" id="bt-table"></table></div>
+            </div>
+            <p class="muted small" id="bt-note"></p>
+          </div>
+        </div>
+
+        <aside class="side-col" aria-label="Analysis">
+          <div class="card signal-card" id="signal-card"></div>
+          <div class="card" id="plan-card"></div>
+          <div class="card" id="reasons-card"></div>
+          <div class="card" id="patterns-card"></div>
+          <div class="card" id="model-card"></div>
+          <div class="card" id="analogs-card"></div>
+          <div class="card" id="stats-card"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ======================= TRADE ======================= -->
+    <section id="view-trade" class="view" aria-labelledby="trade-title" hidden>
+      <div class="page-head">
+        <div>
+          <h1 id="trade-title">Trade <span id="trade-mode" class="mode-badge paper">Paper</span></h1>
+          <p class="sub" id="trade-sub"></p>
+        </div>
+        <div class="trade-actions">
+          <div class="segmented" id="broker-switch" role="radiogroup" aria-label="Account">
+            <button data-v="paper" role="radio">Paper</button>
+            <button data-v="kite" role="radio">Live · Zerodha</button>
+          </div>
+          <button id="new-order-btn" class="btn btn-primary">New order</button>
+        </div>
+      </div>
+
+      <form class="card pin-card" id="pin-card" hidden>
+        <h2>Enter app PIN</h2>
+        <p class="muted">This server protects trading with a PIN (APP_PIN). It is saved in this browser.</p>
+        <div class="pin-row">
+          <input type="text" name="username" value="trading" autocomplete="username" hidden>
+          <input id="pin-input" type="password" inputmode="numeric" autocomplete="current-password" aria-label="App PIN" required>
+          <button class="btn btn-primary" type="submit">Unlock</button>
+        </div>
+      </form>
+      <div class="card broker-card" id="broker-card" hidden></div>
+
+      <div id="trade-body" hidden>
+        <div class="kpis" id="kpis"></div>
+        <div class="card trade-card">
+          <div class="card-head">
+            <div class="tabs-inline" id="trade-tabs" role="tablist" aria-label="Book">
+              <button role="tab" data-tab="positions">Positions <span class="n"></span></button>
+              <button role="tab" data-tab="holdings">Holdings <span class="n"></span></button>
+              <button role="tab" data-tab="orders">Orders <span class="n"></span></button>
+            </div>
+            <span id="trade-meta" class="muted small"></span>
+          </div>
+          <div id="trade-table"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= ALERTS ======================= -->
+    <section id="view-alerts" class="view" aria-labelledby="alerts-title" hidden>
+      <div class="page-head">
+        <div>
+          <h1 id="alerts-title">Alerts</h1>
+          <p class="sub">Price levels, stop-loss and target hits, big daily moves and signal changes. The server checks them while this page is closed and notifies your phone and desktop.</p>
+        </div>
+        <div class="trade-actions">
+          <button class="btn btn-primary" data-act="new">New alert</button>
+        </div>
+      </div>
+
+      <div class="alerts-layout">
+        <div class="card al-list-card">
+          <div class="card-head">
+            <h2>Your alerts</h2>
+            <span id="al-count" class="muted small"></span>
+          </div>
+          <div id="al-list"><p class="empty">Loading…</p></div>
+        </div>
+        <div class="al-side">
+          <div class="card">
+            <h2>Notifications</h2>
+            <div id="al-delivery" class="al-delivery"></div>
+          </div>
+          <div class="card">
+            <h2>Recent alerts</h2>
+            <div id="al-events"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================= ORDER TICKET ======================= -->
+  <dialog id="ticket" class="ticket" aria-labelledby="tk-title" data-side="BUY">
+    <form id="tk-form" novalidate>
+      <header class="tk-head">
+        <div class="tk-id">
+          <h2 id="tk-title">—</h2>
+          <span id="tk-name" class="muted small"></span>
+        </div>
+        <div class="segmented tk-side" id="tk-side" role="radiogroup" aria-label="Side">
+          <button type="button" data-v="BUY" role="radio">Buy</button>
+          <button type="button" data-v="SELL" role="radio">Sell</button>
+        </div>
+        <button type="button" class="btn btn-icon btn-ghost" id="tk-close" aria-label="Close">✕</button>
+      </header>
+
+      <div class="tk-body">
+        <div class="field tk-symbol-field">
+          <label for="tk-symbol">Stock</label>
+          <input id="tk-symbol" type="text" autocomplete="off" spellcheck="false" placeholder="Search NSE / BSE (e.g. INFY)">
+          <ul id="tk-suggest" class="search-results" role="listbox" hidden></ul>
+        </div>
+        <div class="tk-exch" id="tk-exch" role="radiogroup" aria-label="Exchange"></div>
+
+        <div class="tk-controls">
+          <div class="segmented" id="tk-product" role="radiogroup" aria-label="Product">
+            <button type="button" data-v="CNC" role="radio">Delivery <small>CNC</small></button>
+            <button type="button" data-v="MIS" role="radio">Intraday <small>MIS</small></button>
+          </div>
+          <div class="segmented" id="tk-type" role="radiogroup" aria-label="Order type">
+            <button type="button" data-v="MARKET" role="radio">Market</button>
+            <button type="button" data-v="LIMIT" role="radio">Limit</button>
+            <button type="button" data-v="SL" role="radio" title="Stop-loss limit">SL</button>
+            <button type="button" data-v="SL-M" role="radio" title="Stop-loss market">SL-M</button>
+          </div>
+        </div>
+
+        <div class="tk-grid">
+          <div class="field"><label for="tk-qty">Quantity</label><input id="tk-qty" type="number" min="1" step="1" inputmode="numeric"></div>
+          <div class="field"><label for="tk-price">Price</label><input id="tk-price" type="number" min="0" step="0.05" inputmode="decimal"></div>
+          <div class="field"><label for="tk-trigger">Trigger</label><input id="tk-trigger" type="number" min="0" step="0.05" inputmode="decimal"></div>
+        </div>
+        <div class="tk-validity-row">
+          <span class="muted small">Validity</span>
+          <div class="segmented seg-sm" id="tk-validity" role="radiogroup" aria-label="Validity">
+            <button type="button" data-v="DAY" role="radio">Day</button>
+            <button type="button" data-v="IOC" role="radio" title="Immediate or cancel">IOC</button>
+          </div>
+        </div>
+
+        <details class="tk-risk" id="tk-risk">
+          <summary>Size by risk <span id="tk-plan-hint" class="muted small"></span></summary>
+          <div class="tk-grid">
+            <div class="field"><label for="tk-stop">Stop-loss at</label><input id="tk-stop" type="number" min="0" step="0.05" inputmode="decimal"></div>
+            <div class="field"><label for="tk-riskamt">Max loss (₹)</label><input id="tk-riskamt" type="number" min="0" step="100" inputmode="numeric"></div>
+            <div class="field"><span class="lbl">Shares</span><button type="button" class="btn" id="tk-use-qty" disabled>—</button></div>
+          </div>
+          <p id="tk-risk-note" class="muted small"></p>
+        </details>
+
+        <dl class="kv tk-summary">
+          <dt>Order value</dt><dd id="tk-value">—</dd>
+          <dt id="tk-req-label">Funds required</dt><dd id="tk-required">—</dd>
+          <dt>Available</dt><dd id="tk-available">—</dd>
+        </dl>
+        <details class="tk-charges">
+          <summary><span>Charges (estimate)</span><b id="tk-charges">—</b></summary>
+          <dl class="kv" id="tk-charge-list"></dl>
+        </details>
+        <p id="tk-session" class="callout" hidden></p>
+        <p id="tk-msg" class="tk-msg callout warn" role="alert" hidden></p>
+      </div>
+
+      <footer class="tk-foot">
+        <span id="tk-mode" class="mode-badge paper">Paper</span>
+        <button type="button" class="btn btn-ghost" id="tk-cancel">Cancel</button>
+        <button type="submit" class="btn btn-buy" id="tk-submit">Buy</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ======================= NEW ALERT ======================= -->
+  <dialog id="alert-dlg" class="ticket alert-dlg" aria-labelledby="al-title">
+    <form id="al-form" novalidate>
+      <header class="tk-head">
+        <div class="tk-id">
+          <h2 id="al-title">New alert</h2>
+          <span id="al-now" class="muted small"></span>
+        </div>
+        <button type="button" class="btn btn-icon btn-ghost" id="al-close" aria-label="Close">✕</button>
+      </header>
+
+      <div class="tk-body">
+        <div class="field tk-symbol-field">
+          <label for="al-symbol">Stock or symbol</label>
+          <input id="al-symbol" type="text" autocomplete="off" spellcheck="false" placeholder="Search (e.g. INFY, TCS.BO, BTC-USD)">
+          <ul id="al-suggest" class="search-results" role="listbox" hidden></ul>
+        </div>
+
+        <div class="segmented al-type" id="al-type" role="radiogroup" aria-label="Alert type">
+          <button type="button" data-v="price" role="radio">Price level</button>
+          <button type="button" data-v="change" role="radio">Daily move</button>
+          <button type="button" data-v="signal" role="radio">Signal change</button>
+        </div>
+
+        <div id="al-price-fields" class="al-fields">
+          <div class="al-pair">
+            <div class="segmented" id="al-op" role="radiogroup" aria-label="Condition">
+              <button type="button" data-v="above" role="radio">▲ Rises above</button>
+              <button type="button" data-v="below" role="radio">▼ Falls below</button>
+            </div>
+            <div class="field"><label for="al-level" class="sr-only">Price level</label><input id="al-level" type="number" min="0" step="0.05" inputmode="decimal" placeholder="Price"></div>
+          </div>
+          <div class="al-chips" id="al-chips" aria-label="Suggested levels"></div>
+        </div>
+
+        <div id="al-change-fields" class="al-fields" hidden>
+          <div class="al-pair">
+            <div class="segmented" id="al-dir" role="radiogroup" aria-label="Direction">
+              <button type="button" data-v="up" role="radio">▲ Up</button>
+              <button type="button" data-v="down" role="radio">▼ Down</button>
+              <button type="button" data-v="either" role="radio">Either</button>
+            </div>
+            <div class="field"><label for="al-pct" class="sr-only">Move in percent</label><input id="al-pct" type="number" min="0.5" max="50" step="0.5" inputmode="decimal"></div>
+            <span class="muted">% today</span>
+          </div>
+        </div>
+
+        <div id="al-signal-fields" class="al-fields" hidden>
+          <div class="al-pair">
+            <span class="muted small">Timeframe</span>
+            <div class="segmented seg-sm" id="al-tf" role="radiogroup" aria-label="Signal timeframe">
+              <button type="button" data-v="15m" role="radio">15m</button>
+              <button type="button" data-v="1h" role="radio">1H</button>
+              <button type="button" data-v="1d" role="radio">1D</button>
+              <button type="button" data-v="1wk" role="radio">1W</button>
+            </div>
+          </div>
+          <div class="segmented" id="al-when" role="radiogroup" aria-label="Notify when">
+            <button type="button" data-v="any" role="radio">Any change</button>
+            <button type="button" data-v="buy" role="radio">Turns Buy</button>
+            <button type="button" data-v="sell" role="radio">Turns Sell</button>
+          </div>
+        </div>
+
+        <p id="al-hint" class="callout" hidden></p>
+
+        <div class="field"><label for="al-note">Note (optional, shown in the notification)</label><input id="al-note" type="text" maxlength="80" placeholder="e.g. Exit half here"></div>
+        <label class="al-check"><input type="checkbox" id="al-repeat"> <span id="al-repeat-label">Repeat</span></label>
+        <p id="al-msg" class="tk-msg callout warn" role="alert" hidden></p>
+      </div>
+
+      <footer class="tk-foot">
+        <span id="al-channel" class="muted small al-channel-line"></span>
+        <button type="button" class="btn btn-ghost" id="al-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="al-submit">Create alert</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <footer class="disclaimer">
+    <strong>Educational tool, not financial advice.</strong>
+    Signals are statistical estimates from past prices; markets are noisy and past patterns often fail.
+    Always check the model's out-of-sample track record shown on each page, use stop-losses, and never risk money you cannot afford to lose.
+    Paper trades are simulated; live orders go to your broker only after you confirm them.
+    Data: Yahoo Finance (may be delayed). Charts: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a>.
+  </footer>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

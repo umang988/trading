@@ -1,0 +1,20 @@
+{
+  "name": "trading-insight",
+  "version": "1.0.0",
+  "description": "Web + installable app for charting, pattern detection and buy/sell signal prediction",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test test/",
+    "icons": "node scripts/make-icons.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "lightweight-charts": "^5.3.0"
+  }
+}
