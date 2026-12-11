@@ -5,12 +5,16 @@
 //   PORT=8080 HOST=0.0.0.0 npm start   (to open it from a phone on the same Wi-Fi)
 
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fetchChart, fetchQuote, searchSymbols, isValidSymbol, TIMEFRAMES } from './server/market.js';
 import { createTrading } from './server/trading/routes.js';
 import { createAlerts, alertChannelsSummary } from './server/alerts/routes.js';
+import { createUpdates } from './server/update/routes.js';
+import { repoSlug } from './server/update/releases.js';
+import { RESTART_EXIT_CODE } from './server/update/updater.js';
 import { pinChecker, viaProxy } from './server/auth.js';
 import { analyze } from './public/js/analysis/engine.js';
 
@@ -19,6 +23,10 @@ const PUBLIC = path.join(ROOT, 'public');
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
+const PKG = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const VERSION = PKG.version;
+// New versions come from this repository's GitHub Releases.
+const REPO = repoSlug(PKG.repository?.url ?? PKG.repository);
 
 const STATIC_ALIASES = {
   '/vendor/lightweight-charts.mjs': path.join(ROOT, 'node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.mjs'),
@@ -70,6 +78,15 @@ const pinOk = pinChecker(process.env.APP_PIN || '');
 const holidays = String(process.env.MARKET_HOLIDAYS || '').split(',').map((s) => s.trim()).filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s));
 const trading = createTrading({ dataDir: DATA_DIR, quote: getQuote, pinOk, holidays });
 const alerts = createAlerts({ dataDir: DATA_DIR, quote: getQuote, chart: getChart, analyze, pinOk, holidays });
+const updates = createUpdates({
+  root: ROOT,
+  version: VERSION,
+  repo: REPO,
+  pinOk,
+  // npm start (scripts/run.js) starts the server again after an update; otherwise it's up to you.
+  supervised: process.env.TI_SUPERVISED === '1',
+  restart: restartForUpdate,
+});
 
 const MAX_BODY = 16 * 1024;
 async function readJson(req) {
@@ -117,6 +134,7 @@ function needsPinSetup(req, url) {
 async function handleApi(req, res, url) {
   if (await trading(req, res, url, { readJson, sendJson })) return;
   if (await alerts(req, res, url, { readJson, sendJson })) return;
+  if (await updates(req, res, url, { sendJson })) return;
   if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'Method not allowed' });
   if (url.pathname === '/api/quote') {
     const symbols = [...new Set((url.searchParams.get('symbols') || '').split(',').map((s) => s.trim()).filter(Boolean))].slice(0, 25);
@@ -137,7 +155,7 @@ async function handleApi(req, res, url) {
     const data = await cached(`search:${q.toLowerCase()}`, 60 * 60_000, () => searchSymbols(q));
     return sendJson(res, 200, data);
   }
-  if (url.pathname === '/api/health') return sendJson(res, 200, { ok: true, time: Date.now() });
+  if (url.pathname === '/api/health') return sendJson(res, 200, { ok: true, version: VERSION, time: Date.now() });
   return sendJson(res, 404, { error: 'Not found' });
 }
 
@@ -151,16 +169,22 @@ async function serveStatic(req, res, url) {
     }
   }
   try {
-    const s = await stat(filePath);
-    if (s.isDirectory()) filePath = path.join(filePath, 'index.html');
+    let s = await stat(filePath);
+    if (s.isDirectory()) {
+      filePath = path.join(filePath, 'index.html');
+      s = await stat(filePath);
+    }
+    // Browsers check every file on each load (a 304 when it hasn't changed), so after an
+    // update they never mix new pages with old scripts. The service worker handles offline.
+    const etag = `W/"${s.size.toString(16)}-${Math.floor(s.mtimeMs).toString(16)}"`;
+    const headers = { ETag: etag, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' };
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, headers);
+      return res.end();
+    }
     const body = await readFile(filePath);
     const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, {
-      'Content-Type': MIME[ext] || 'application/octet-stream',
-      // The service worker handles offline caching; keep HTTP caching short so updates show up.
-      'Cache-Control': ext === '.html' || url.pathname === '/sw.js' ? 'no-cache' : 'public, max-age=300',
-      'X-Content-Type-Options': 'nosniff',
-    });
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', ...headers });
     res.end(body);
   } catch {
     // SPA fallback for client-side routes.
@@ -197,11 +221,20 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// An update was installed: stop taking requests and exit, so scripts/run.js starts the new version.
+function restartForUpdate() {
+  process.exitCode = RESTART_EXIT_CODE;
+  server.close();
+  server.closeIdleConnections();
+  setTimeout(() => process.exit(RESTART_EXIT_CODE), 1500);
+}
+
 server.listen(PORT, HOST, () => {
-  console.log(`Trading Insight running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+  console.log(`Trading Insight ${VERSION} running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   console.log(`  Paper trading: on (account file: ${path.join(DATA_DIR, 'paper-account.json')})`);
   console.log(`  Live trading (Zerodha Kite): ${process.env.KITE_API_KEY && process.env.KITE_API_SECRET ? 'configured, log in from the Trade screen' : 'off (set KITE_API_KEY and KITE_API_SECRET to enable)'}`);
   console.log(`  Alerts: checked every 30 s, ${alertChannelsSummary()}`);
+  console.log(`  Updates: from github.com/${REPO} releases${process.env.TI_SUPERVISED === '1' ? '' : ' (started without npm start: restart the server yourself after an update)'}`);
   if (process.env.APP_PIN) console.log('  App PIN: required for trading and alerts');
   else console.log('  App PIN: not set. Set APP_PIN before opening the app through a tunnel or on other devices.');
 });

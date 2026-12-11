@@ -4,8 +4,12 @@
   "description": "Web + installable app for charting, pattern detection and buy/sell signal prediction",
   "type": "module",
   "main": "server.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/umang988/trading.git"
+  },
   "scripts": {
-    "start": "node server.js",
+    "start": "node scripts/run.js",
     "dev": "node --watch server.js",
     "test": "node --test test/",
     "icons": "node scripts/make-icons.js"

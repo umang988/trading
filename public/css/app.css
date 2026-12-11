@@ -683,6 +683,29 @@ h1 .mode-badge { margin-left: 8px; position: relative; top: -2px; }
   #scan-alert-btn { width: 100%; justify-content: center; }
 }
 
+/* App updates */
+.update-btn { color: var(--accent); border-color: currentColor; background: var(--info-wash); font-weight: 600; }
+.update-btn:hover { background: var(--info-wash); filter: brightness(1.12); }
+.app-version { display: block; margin-top: 6px; }
+.app-version .link-plain { color: var(--accent); }
+.app-version .link-plain:hover { text-decoration: underline; }
+.update-dlg .tk-head { background: var(--surface-2); }
+.update-dlg .tk-foot { justify-content: flex-end; }
+.up-link { margin-right: auto; }
+.up-notes:empty { display: none; }
+.up-notes h2 { font-size: 14px; margin-bottom: 2px; }
+.up-notes h3 { font-size: 11px; margin: 12px 0 4px; }
+.up-notes ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.up-notes p { margin: 0 0 6px; }
+.up-notes code { font-size: 12px; padding: 1px 4px; border-radius: 4px; background: var(--surface-2); }
+.update-dlg .callout { margin: 0; font-size: 13px; }
+.update-dlg .callout.busy { display: flex; gap: 10px; align-items: center; }
+.update-dlg .callout .spinner { flex: none; }
+.update-dlg #up-submit { min-width: 130px; height: 40px; }
+@media (max-width: 760px) {
+  .update-dlg #up-submit { flex: 1; min-width: 0; }
+}
+
 @media (forced-colors: active) {
   .scorebar .fill, .gauge .needle { forced-color-adjust: none; }
 }

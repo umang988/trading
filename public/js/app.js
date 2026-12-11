@@ -11,6 +11,7 @@ import { Ticker } from './ui/ticker.js';
 import { Ticket } from './ui/ticket.js';
 import { Portfolio } from './ui/portfolio.js';
 import { Alerts } from './ui/alerts.js';
+import { Updates } from './ui/updates.js';
 import { parseIndian, twinSymbol } from './shared/india.js';
 
 const $ = (id) => document.getElementById(id);
@@ -457,6 +458,8 @@ const alerts = new Alerts({
   onChange: () => { if (state.view === 'chart') updateAlertLines(); },
 });
 
+const updates = new Updates({ button: $('update-btn'), version: $('app-version'), dialog: $('update-dlg'), toast });
+
 // A tapped notification opens its chart (sent by the service worker when the app is already open).
 navigator.serviceWorker?.addEventListener('message', (e) => {
   if (e.data?.type === 'open' && typeof e.data.url === 'string' && e.data.url.startsWith('/#/')) navigate(e.data.url.slice(1));
@@ -484,3 +487,4 @@ if (!location.hash) location.replace('#/scanner');
 route();
 ticker.start();
 alerts.start();
+updates.start();

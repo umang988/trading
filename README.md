@@ -6,14 +6,16 @@ A web app, also installable as a phone or desktop app, for **NSE and BSE trading
 
 ## Run it
 
-Requires Node.js 18 or newer.
+Requires Node.js 18 or newer and git.
 
 ```bash
+git clone https://github.com/umang988/trading.git
+cd trading
 npm install
 npm start          # http://localhost:3000
 ```
 
-`npm run dev` restarts the server on file changes. `npm test` runs the analysis unit tests.
+`npm run dev` restarts the server on file changes. `npm test` runs the unit tests.
 
 ### Use it as an app
 
@@ -42,6 +44,20 @@ Only your own devices can open the address. Notifications arrive even when Tails
 `winget install Cloudflare.cloudflared`, start the app with `APP_PIN`, then run `cloudflared tunnel --url http://localhost:3000` and open the `https://….trycloudflare.com` address it prints. Anyone who has the address can reach the app (they still need the PIN). The address changes every time you run the tunnel, so an installed app and its notifications stop working after a restart: use Tailscale or a host for everyday use.
 
 **A hosting service:** deploy to any Node host with HTTPS (Railway, Fly.io, a VPS) with `APP_PIN` set and a persistent disk for `DATA_DIR`. Alerts then keep running while your PC is off. Free plans that sleep when idle stop the alert checks.
+
+### Updates
+
+When a new version is published, **Update available** appears in the top bar. It shows what's new, and **Update now** has the server fetch the new version from GitHub (with git), run `npm install` if its packages changed, and restart. The page reloads by itself when the server is back. The paper account, alerts and notification settings in `data/` are kept. The Zerodha session lives in memory, so log in again afterwards. Other windows and phones still on the old version show **Reload**.
+
+The server checks GitHub when it starts and every 6 hours. **Check for updates**, next to the version at the bottom of every page, checks at once.
+
+Updating from the app needs:
+
+* a copy installed with `git clone` and no uncommitted changes to its files;
+* the server started with `npm start`, which starts it again after the update. After `npm run dev` or `node server.js`, restart it yourself;
+* a browser on the computer running the server or, when `APP_PIN` is set, any device with the PIN.
+
+To update by hand: `git pull`, `npm install`, then restart the server. How to publish a new version is in [CHANGELOG.md](CHANGELOG.md).
 
 Zerodha login: Kite sends you back to the redirect URL registered in your Kite Connect app. Log in from the device that URL points to (e.g. the PC at `http://127.0.0.1:3000`), or register the Tailscale address to log in from the phone.
 
@@ -148,6 +164,7 @@ Expect the ML model to sit near its baseline on most symbols, often 48–53% acc
 
 ```
 server.js                 HTTP server: static files + /api/chart, /api/search, /api/quote (cached) + trading routes
+CHANGELOG.md              What changed in each version, and how to publish one
 server/market.js          Yahoo Finance client, quotes, BSE history backfill from NSE
 server/trading/
   paper.js                Paper broker: orders, fills, funds/margin, positions, holdings, square-off, rollover
@@ -157,6 +174,11 @@ server/alerts/
   engine.js               Alert rules, checks, re-arming, event log
   webpush.js              Web Push (VAPID + RFC 8291 encryption, node:crypto only)
   routes.js               /api/alerts/*, delivery to push devices and Telegram
+server/update/
+  releases.js             GitHub Releases client, version comparison
+  installer.js            Moves this git checkout to a release's tag, runs npm install if needed
+  updater.js              Update state: check, install, restart
+  routes.js               /api/update/* (installing needs this computer or the PIN)
 server/auth.js            APP_PIN check; tells local requests from network/tunnel ones
 public/
   index.html, css/        UI shell and styles (dark + light themes, responsive)
@@ -170,7 +192,8 @@ public/
   js/worker.js            Runs the analysis in a Web Worker
   js/ui/                  chart.js (Lightweight Charts), panels.js, scanner.js,
                           ticker.js (market strip), ticket.js (order ticket), portfolio.js (Trade screen),
-                          alerts.js (Alerts screen, dialog, push), symbol-search.js
+                          alerts.js (Alerts screen, dialog, push), symbol-search.js,
+                          updates.js (version, Update available, What's new)
   js/analysis/            The engine, plain ES modules shared by browser and tests:
     indicators.js         SMA, EMA, RSI, MACD, Bollinger, ATR, Stochastic, ADX, OBV
     patterns.js           Candlestick + chart patterns, pivots, support/resistance
@@ -178,7 +201,9 @@ public/
     signals.js            Scoring, reasons, trade plan
     backtest.js           Next-bar-execution backtester
     engine.js             analyze(bars) → everything above
-test/                     Unit tests (node --test): analysis, paper trading + market hours, Kite adapter, alerts + Web Push, request trust
+test/                     Unit tests (node --test): analysis, paper trading + market hours, Kite adapter, alerts + Web Push, request trust, updates
+scripts/run.js            npm start: runs the server and starts it again after an update
+scripts/publish-release.ps1  Publishes the current version as a GitHub Release
 scripts/make-icons.js     Regenerates the PNG app icons
 ```
 

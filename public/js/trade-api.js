@@ -1,4 +1,4 @@
-// Client for the trading API (/api/trade/*, /api/broker/*), alerts (/api/alerts/*) and live quotes.
+// Client for the trading API (/api/trade/*, /api/broker/*), alerts (/api/alerts/*), app updates (/api/update) and live quotes.
 
 const PIN_KEY = 'ti-pin';
 const BROKER_KEY = 'ti-broker';
@@ -45,6 +45,11 @@ export const deleteAlert = (id) => call('DELETE', `/api/alerts/${encodeURICompon
 export const testAlert = () => call('POST', '/api/alerts/test', {});
 export const pushSubscribe = (subscription, label) => call('POST', '/api/alerts/push/subscribe', { subscription, label });
 export const pushUnsubscribe = (endpoint) => call('POST', '/api/alerts/push/unsubscribe', { endpoint });
+
+// App updates
+export const getUpdate = () => call('GET', '/api/update');
+export const checkUpdate = () => call('POST', '/api/update/check', {});
+export const installUpdate = () => call('POST', '/api/update/install', {});
 
 export async function getQuotes(symbols) {
   if (!symbols.length) return [];

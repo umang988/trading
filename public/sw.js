@@ -2,12 +2,12 @@
 // alert notifications pushed by the server (even when the app is closed).
 // Network-first for everything (fresh code and prices), falling back to the
 // last cached copy when offline.
-const CACHE = 'trading-insight-v3';
+const CACHE = 'trading-insight-v4';
 const SHELL = [
   '/', '/index.html', '/css/app.css', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png',
   '/js/app.js', '/js/api.js', '/js/format.js', '/js/watchlists.js', '/js/worker.js', '/js/analysis-client.js',
   '/js/ui/chart.js', '/js/ui/panels.js', '/js/ui/scanner.js', '/js/ui/ticker.js', '/js/ui/ticket.js', '/js/ui/portfolio.js',
-  '/js/ui/alerts.js', '/js/ui/symbol-search.js',
+  '/js/ui/alerts.js', '/js/ui/symbol-search.js', '/js/ui/updates.js',
   '/js/trade-api.js', '/js/shared/india.js', '/js/shared/charges.js',
   '/js/analysis/engine.js', '/js/analysis/indicators.js', '/js/analysis/patterns.js', '/js/analysis/model.js',
   '/js/analysis/signals.js', '/js/analysis/backtest.js',
@@ -30,8 +30,8 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
-  // Account data, broker login and alerts must always be live, never a cached copy.
-  if (url.pathname.startsWith('/api/trade/') || url.pathname.startsWith('/api/broker/') || url.pathname.startsWith('/api/alerts')) return;
+  // Account data, broker login, alerts and update status must always be live, never a cached copy.
+  if (/^\/api\/(trade\/|broker\/|alerts|update)/.test(url.pathname)) return;
   e.respondWith((async () => {
     try {
       const res = await fetch(req);
